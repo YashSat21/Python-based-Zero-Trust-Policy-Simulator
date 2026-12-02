@@ -1,0 +1,11 @@
+{
+  "users": [
+    {"id": "admin_01",  "role": "NetAdmin",  "authenticated": true,  "mfa_verified": true,  "enabled": true},
+    {"id": "admin_02",  "role": "NetAdmin",  "authenticated": true,  "mfa_verified": false, "enabled": true},
+    {"id": "dev_01",    "role": "Developer", "authenticated": true,  "mfa_verified": true,  "enabled": true},
+    {"id": "hr_01",     "role": "HR_Staff",  "authenticated": true,  "mfa_verified": true,  "enabled": true},
+    {"id": "intern_01", "role": "Intern",    "authenticated": true,  "mfa_verified": true, "enabled": true},
+    {"id": "guest_01",  "role": "Guest",     "authenticated": false, "mfa_verified": false, "enabled": true},
+    {"id": "locked_01", "role": "Developer", "authenticated": true,  "mfa_verified": true,  "enabled": false}
+  ]
+}
