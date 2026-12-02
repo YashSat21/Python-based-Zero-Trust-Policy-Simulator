@@ -1,0 +1,15 @@
+{
+  "name": "MISCONFIGURED: wildcards and broad PERMIT above specific DENY",
+  "default_action": "deny",
+  "roles": {
+    "Guest":     {"privilege_level": 0, "allowed_resources": []},
+    "Intern":    {"privilege_level": 4, "allowed_resources": ["*"]},
+    "Developer": {"privilege_level": 2, "allowed_resources": ["Web_Portal", "Dev_Server"]},
+    "HR_Staff":  {"privilege_level": 3, "allowed_resources": ["Web_Portal", "HR_Database"]},
+    "NetAdmin":  {"privilege_level": 4, "allowed_resources": ["Web_Portal", "Dev_Server", "Prod_Server"]}
+  },
+  "acl_rules": [
+    {"id": "ACL-001", "action": "permit", "src": "10.1.0.0/16", "dst": "Prod_Server", "proto": "any", "port": "any", "description": "Lazy rule: internal network may do anything to production"},
+    {"id": "ACL-002", "action": "deny",   "src": "any",         "dst": "Prod_Server", "proto": "tcp", "port": 23,    "description": "Block telnet to production (never reached!)"}
+  ]
+}
