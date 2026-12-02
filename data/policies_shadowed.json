@@ -1,0 +1,16 @@
+{
+  "name": "MISCONFIGURED: broad DENY placed above specific PERMIT",
+  "default_action": "deny",
+  "roles": {
+    "Guest":     {"privilege_level": 0, "allowed_resources": []},
+    "Intern":    {"privilege_level": 1, "allowed_resources": ["Web_Portal"]},
+    "Developer": {"privilege_level": 2, "allowed_resources": ["Web_Portal", "Dev_Server"]},
+    "HR_Staff":  {"privilege_level": 3, "allowed_resources": ["Web_Portal", "HR_Database"]},
+    "NetAdmin":  {"privilege_level": 4, "allowed_resources": ["Web_Portal", "Dev_Server", "Prod_Server"]}
+  },
+  "acl_rules": [
+    {"id": "SHADOW-001", "action": "deny",   "src": "10.1.0.0/16", "dst": "Prod_Server", "proto": "any", "port": "any", "description": "Block general staff from production (but /16 also contains the admin /24!)"},
+    {"id": "ACL-001",    "action": "permit", "src": "10.1.5.0/24", "dst": "Prod_Server", "proto": "tcp", "port": 22,    "description": "Admin subnet may SSH to production"},
+    {"id": "ACL-002",    "action": "permit", "src": "10.1.5.0/24", "dst": "Prod_Server", "proto": "tcp", "port": 443,   "description": "Admin subnet may use production HTTPS"}
+  ]
+}
