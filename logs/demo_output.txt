@@ -1,0 +1,184 @@
+==============================================================================
+ ZERO-TRUST POLICY SIMULATOR - EVIDENCE RUN
+==============================================================================
+
+[S01] Unauthenticated request
+  Concept : Authentication must succeed before any policy is considered
+  Policy  : policies.json
+  Request : guest_01 @ 192.168.50.5 -> HR_Database tcp/5432
+  Decision: DENY   stage=AUTHN rule=AUTHN-FAILED
+  Reason  : User is not authenticated; policies are not even consulted
+  Expected: DENY via AUTHN-FAILED -> PASS
+
+[S02] Least privilege / RBAC role mismatch
+  Concept : A valid login does not grant blanket access
+  Policy  : policies.json
+  Request : intern_01 @ 10.1.9.15 -> Prod_Server tcp/22
+  Decision: DENY   stage=RBAC rule=RBAC-ROLE-MISMATCH
+  Reason  : Role Intern was never granted Prod_Server (least privilege)
+  Expected: DENY via RBAC-ROLE-MISMATCH -> PASS
+
+[S03] Permitted traffic (all attributes match)
+  Concept : Identity + role + source IP + protocol + port all authorize the flow
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.5.20 -> Prod_Server tcp/22
+  Decision: PERMIT stage=ACL rule=ACL-001
+  Reason  : Admin subnet may SSH to production
+  Expected: PERMIT via ACL-001 -> PASS
+
+[S04] Missing MFA on a sensitive resource
+  Concept : Authentication strength is part of the policy (zero trust)
+  Policy  : policies.json
+  Request : admin_02 @ 10.1.5.21 -> Prod_Server tcp/22
+  Decision: DENY   stage=AUTHN rule=AUTHN-MFA-REQUIRED
+  Reason  : Prod_Server requires MFA and the session has none
+  Expected: DENY via AUTHN-MFA-REQUIRED -> PASS
+
+[S05] High privilege level is not enough
+  Concept : Least privilege: NetAdmin (level 4) was never granted HR_Database
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.5.20 -> HR_Database tcp/5432
+  Decision: DENY   stage=RBAC rule=RBAC-ROLE-MISMATCH
+  Reason  : Role NetAdmin was never granted HR_Database (least privilege)
+  Expected: DENY via RBAC-ROLE-MISMATCH -> PASS
+
+[S06] Second permitted flow (HR)
+  Concept : Granular authorization: HR role from HR subnet to the HR database
+  Policy  : policies.json
+  Request : hr_01 @ 10.1.8.15 -> HR_Database tcp/5432
+  Decision: PERMIT stage=ACL rule=ACL-004
+  Reason  : HR workstations may query the HR database
+  Expected: PERMIT via ACL-004 -> PASS
+
+[S07] Default policy: unlisted port (implicit deny)
+  Concept : Fail-safe defaults: not explicitly permitted means blocked
+  Policy  : policies.json
+  Request : dev_01 @ 10.1.6.30 -> Dev_Server udp/9999
+  Decision: DENY   stage=ACL rule=ACL-IMPLICIT-DENY
+  Reason  : No ACL rule matched; default policy is deny (fail-safe default)
+  Expected: DENY via ACL-IMPLICIT-DENY -> PASS
+
+[S08] Boundary: source IP outside permitted subnet
+  Concept : Correct admin, wrong network location
+  Policy  : policies.json
+  Request : admin_01 @ 203.0.113.9 -> Prod_Server tcp/22
+  Decision: DENY   stage=ACL rule=ACL-006
+  Reason  : Explicit deny: everything else to production
+  Expected: DENY via ACL-006 -> PASS
+
+[S09] Boundary: last address inside the /24
+  Concept : CIDR upper edge (10.1.5.255) is still inside 10.1.5.0/24
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.5.255 -> Prod_Server tcp/22
+  Decision: PERMIT stage=ACL rule=ACL-001
+  Reason  : Admin subnet may SSH to production
+  Expected: PERMIT via ACL-001 -> PASS
+
+[S10] Boundary: first address outside the /24
+  Concept : 10.1.6.1 is one subnet over and must not match
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.6.1 -> Prod_Server tcp/22
+  Decision: DENY   stage=ACL rule=ACL-006
+  Reason  : Explicit deny: everything else to production
+  Expected: DENY via ACL-006 -> PASS
+
+[S11] Boundary: adjacent port (telnet/23 vs ssh/22)
+  Concept : Exact port matching; one number off is denied
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.5.20 -> Prod_Server tcp/23
+  Decision: DENY   stage=ACL rule=ACL-006
+  Reason  : Explicit deny: everything else to production
+  Expected: DENY via ACL-006 -> PASS
+
+[S12] Unknown identity
+  Concept : Unknown users cannot authenticate, so nothing else is evaluated
+  Policy  : policies.json
+  Request : ghost_99 @ 10.1.5.50 -> Web_Portal tcp/443
+  Decision: DENY   stage=AUTHN rule=AUTHN-UNKNOWN-USER
+  Reason  : Identity not found in the identity store
+  Expected: DENY via AUTHN-UNKNOWN-USER -> PASS
+
+[S13] Disabled account with valid credentials
+  Concept : Account lifecycle: authenticated but disabled is still denied
+  Policy  : policies.json
+  Request : locked_01 @ 10.1.6.40 -> Dev_Server tcp/22
+  Decision: DENY   stage=AUTHN rule=AUTHN-DISABLED
+  Reason  : Account is disabled despite valid credentials
+  Expected: DENY via AUTHN-DISABLED -> PASS
+
+[S14] Malformed request (port 70000)
+  Concept : Invalid input fails closed
+  Policy  : policies.json
+  Request : admin_01 @ 10.1.5.20 -> Prod_Server tcp/70000
+  Decision: DENY   stage=VALIDATION rule=REQUEST-INVALID
+  Reason  : Malformed request (bad IP, protocol or port): fail closed
+  Expected: DENY via REQUEST-INVALID -> PASS
+
+[S15] MISCONFIG: broad DENY shadows specific PERMIT
+  Concept : Top-down, first-match-wins: the legitimate admin is locked out (self-inflicted denial of service)
+  Policy  : policies_shadowed.json
+  Request : admin_01 @ 10.1.5.20 -> Prod_Server tcp/22
+  Decision: DENY   stage=ACL rule=SHADOW-001
+  Reason  : Block general staff from production (but /16 also contains the admin /24!)
+  IMPACT  : Same request as S03 now FAILS. ACL-001 is unreachable. Legitimate admins cannot do their jobs.
+  Expected: DENY via SHADOW-001 -> PASS
+
+[S16] MISCONFIG: wildcard role lets an intern reach production
+  Concept : Overly permissive RBAC + ACL violates least privilege
+  Policy  : policies_overpermissive.json
+  Request : intern_01 @ 10.1.9.15 -> Prod_Server tcp/22
+  Decision: PERMIT stage=ACL rule=ACL-001
+  Reason  : Lazy rule: internal network may do anything to production
+  IMPACT  : Same request as S02 now SUCCEEDS. One compromised low-level account can reach production (lateral movement).
+  Expected: PERMIT via ACL-001 -> PASS
+
+[S17] MISCONFIG: broad PERMIT above specific DENY exposes telnet
+  Concept : The telnet block (ACL-002) is shadowed by the earlier permit-any-port rule
+  Policy  : policies_overpermissive.json
+  Request : admin_01 @ 10.1.5.20 -> Prod_Server tcp/23
+  Decision: PERMIT stage=ACL rule=ACL-001
+  Reason  : Lazy rule: internal network may do anything to production
+  IMPACT  : Same request as S11 now SUCCEEDS. An insecure cleartext protocol is exposed on a production server.
+  Expected: PERMIT via ACL-001 -> PASS
+
+==============================================================================
+ SUMMARY
+==============================================================================
+ ID   Scenario                                             Result  Rule                 Test
+ S01  Unauthenticated request                              DENY    AUTHN-FAILED         PASS
+ S02  Least privilege / RBAC role mismatch                 DENY    RBAC-ROLE-MISMATCH   PASS
+ S03  Permitted traffic (all attributes match)             PERMIT  ACL-001              PASS
+ S04  Missing MFA on a sensitive resource                  DENY    AUTHN-MFA-REQUIRED   PASS
+ S05  High privilege level is not enough                   DENY    RBAC-ROLE-MISMATCH   PASS
+ S06  Second permitted flow (HR)                           PERMIT  ACL-004              PASS
+ S07  Default policy: unlisted port (implicit deny)        DENY    ACL-IMPLICIT-DENY    PASS
+ S08  Boundary: source IP outside permitted subnet         DENY    ACL-006              PASS
+ S09  Boundary: last address inside the /24                PERMIT  ACL-001              PASS
+ S10  Boundary: first address outside the /24              DENY    ACL-006              PASS
+ S11  Boundary: adjacent port (telnet/23 vs ssh/22)        DENY    ACL-006              PASS
+ S12  Unknown identity                                     DENY    AUTHN-UNKNOWN-USER   PASS
+ S13  Disabled account with valid credentials              DENY    AUTHN-DISABLED       PASS
+ S14  Malformed request (port 70000)                       DENY    REQUEST-INVALID      PASS
+ S15  MISCONFIG: broad DENY shadows specific PERMIT        DENY    SHADOW-001           PASS
+ S16  MISCONFIG: wildcard role lets an intern reach produ  PERMIT  ACL-001              PASS
+ S17  MISCONFIG: broad PERMIT above specific DENY exposes  PERMIT  ACL-001              PASS
+
+ 17/17 scenarios behaved as expected
+
+==============================================================================
+ STATIC POLICY LINT (detects the misconfigurations demonstrated above)
+==============================================================================
+
+ policies.json
+   [OK    ] -: no findings
+
+ policies_overpermissive.json
+   [HIGH  ] role:Intern: Wildcard '*' resource grant violates least privilege
+   [MEDIUM] ACL-001: PERMIT on ANY port (should list specific ports)
+   [HIGH  ] ACL-002: PARTIALLY SHADOWED: PERMIT rule ACL-001 above it overrides it for overlapping source addresses
+
+ policies_shadowed.json
+   [HIGH  ] ACL-001: UNREACHABLE: DENY rule SHADOW-001 above it shadows it and has the opposite action
+   [HIGH  ] ACL-002: UNREACHABLE: DENY rule SHADOW-001 above it shadows it and has the opposite action
+
+ Audit log written to logs/audit.log
