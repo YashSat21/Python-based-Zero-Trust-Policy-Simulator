@@ -1,0 +1,8 @@
+{
+  "resources": [
+    {"name": "Prod_Server",  "ip": "10.2.0.10", "zone": "production", "min_privilege": 4, "require_mfa": true},
+    {"name": "HR_Database",  "ip": "10.3.0.20", "zone": "hr-secure",  "min_privilege": 3, "require_mfa": true},
+    {"name": "Dev_Server",   "ip": "10.5.0.8",  "zone": "development","min_privilege": 2, "require_mfa": false},
+    {"name": "Web_Portal",   "ip": "10.4.0.5",  "zone": "dmz",        "min_privilege": 1, "require_mfa": false}
+  ]
+}
